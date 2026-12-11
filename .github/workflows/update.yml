@@ -1,0 +1,52 @@
+name: Update stories and publish site
+
+on:
+  schedule:
+    - cron: "37 21 * * *"   # প্রতিদিন রাত ৩:০৭ (ভারতীয় সময়)
+  workflow_dispatch: {}      # Actions ট্যাব থেকে হাতেও চালানো যায়
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Fetch latest stories from YouTube
+        if: github.event_name != 'push'
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+        run: node scripts/update.mjs
+      - name: Save list if changed
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "sgj-bot"
+          git config user.email "sgj-bot@users.noreply.github.com"
+          git add docs/data/stories.json
+          git diff --cached --quiet || (git commit -m "গল্পের তালিকা আপডেট" && git push)
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
